@@ -1,0 +1,87 @@
+version: '3.8'
+
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - video-processing-network
+
+  mongo:
+    image: mongo:6.0
+    container_name: mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - video-processing-network
+
+  video-upload-api:
+    build:
+      context: ./src
+      dockerfile: VideoUpload.API/Dockerfile
+    container_name: video-upload-api
+    ports:
+      - "5001:5001"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__RabbitMQ=rabbitmq
+      - MONGO_CONNECTIONSTRING=mongodb://mongo:27017
+    volumes:
+      - video_uploads:/app/uploads
+    depends_on:
+      - rabbitmq
+      - mongo
+    networks:
+      - video-processing-network
+
+  video-processing-service:
+    build:
+      context: ./src
+      dockerfile: VideoProcessing.Service/Dockerfile
+    container_name: video-processing-service
+    environment:
+      - DOTNET_ENVIRONMENT=Development
+      - ConnectionStrings__RabbitMQ=rabbitmq
+      - MONGO_CONNECTIONSTRING=mongodb://mongo:27017
+    volumes:
+      - video_uploads:/app/uploads
+    depends_on:
+      - rabbitmq
+      - mongo
+    networks:
+      - video-processing-network
+
+  result-query-api:
+    build:
+      context: ./src
+      dockerfile: ResultQuery.API/Dockerfile
+    container_name: result-query-api
+    ports:
+      - "5002:5002"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - MONGO_CONNECTIONSTRING=mongodb://mongo:27017
+    depends_on:
+      - rabbitmq
+      - mongo
+    networks:
+      - video-processing-network
+
+volumes:
+  rabbitmq_data:
+  video_uploads:
+  mongo_data:
+
+networks:
+  video-processing-network:
+    driver: bridge
